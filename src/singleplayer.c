@@ -4,6 +4,14 @@
 #include "utils.h"
 #include <stdio.h>
 
+/*
+  Flow:
+  1. Setup: the player places their ships, and the computer's ships are placed randomly.
+  2. Every round, the player shoots and then the computer shoots back. The screen is redrawn once at the end of the round,
+     with the results of both shots below the boards.
+  3. After each shot, check if the side that was shot at has ships left. If not, reveal the computer's board, announce the
+     result and return. If the player wins, the computer doesn't get to shoot back.
+*/
 void play_against_ai(void)
 {
     game_board player_board, ai_board;

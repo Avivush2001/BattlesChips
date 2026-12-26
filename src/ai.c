@@ -15,6 +15,10 @@ static bool was_tried(game_board *board, int x, int y)
   How promising a point is:
   3 - continues a line of two hits, 2 - next to a single hit, 1 - no hits nearby,
   0 - diagonal to a hit, can't be a ship because ships don't touch each other.
+
+  Flow: first rule out points that are diagonal to a hit. Then look at the 4 direct neighbors: if one of them was hit,
+  look one point further in the same direction. Two hits in a row are the best score, so return right away. A single
+  hit is remembered, while the other directions are checked for something better.
 */
 static int score_point(game_board *board, int x, int y)
 {
@@ -38,6 +42,12 @@ static int score_point(game_board *board, int x, int y)
     return score;
 }
 
+/*
+  Flow: go over the whole board and score every point that was not tried yet, keeping the best one so far.
+  A better score always replaces the current choice and restarts the count of ties. The n-th point with the same score
+  replaces it with a chance of 1/n, which gives all the tied points an equal chance without storing them in a list.
+  Finally, shoot at the chosen point.
+*/
 char ai_take_turn(game_board *board, unsigned *x, unsigned *y)
 {
     int best_score = -1;

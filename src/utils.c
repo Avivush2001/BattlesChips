@@ -21,6 +21,13 @@ static const ship fleet[] = {
 };
 #define FLEET_SIZE (sizeof(fleet) / sizeof(fleet[0]))
 
+/*
+  Flow: print the prompt and read one line. Then handle the special cases, so the callers don't have to:
+  1. The input has ended - exit the game.
+  2. The line doesn't fit in the buffer - throw away the rest of it, so it won't be read as the next line, and return an
+     empty line.
+  3. The line is only the letter q - exit the game.
+*/
 void read_line(const char *prompt, char line[LINE_SIZE])
 {
     char command, extra;
@@ -53,6 +60,9 @@ void wait_for_enter(const char *prompt)
 /*
   Convert a point as displayed (a row letter and a column number, like B5) to board indexes.
   Returns false if it's out of bounds.
+
+  Flow: the distance of the letter from 'A' is the index of the row, and columns are displayed from 1 so subtract 1.
+  x and y are written only if both the row and the column are inside the board.
 */
 static bool to_indexes(char row, int column, unsigned *x, unsigned *y)
 {
@@ -66,6 +76,14 @@ static bool to_indexes(char row, int column, unsigned *x, unsigned *y)
     return true;
 }
 
+/*
+  Flow: go over the ships of the fleet, and for each one redraw the board and ask where to place it.
+  - r: clear the board, place the whole fleet randomly, and finish.
+  - Invalid input, or a place where the ship doesn't fit: ask for the same ship again.
+  - Otherwise the ship was placed, so continue to the next one. This is the only case where i grows.
+
+  The screen is cleared on every step, so errors are saved in message and displayed after the next redraw.
+*/
 void setup_player_game_board(game_board *board, const char *title)
 {
     char line[LINE_SIZE];
@@ -107,6 +125,10 @@ void setup_player_game_board(game_board *board, const char *title)
     }
 }
 
+/*
+  Flow: keep asking for a point until it's written correctly, inside the board, and was not tried before. This only chooses
+  the point, the caller does the shooting. That's because in a network game the other side decides if it was a hit.
+*/
 void read_shot(game_board *enemy_board, unsigned *x, unsigned *y)
 {
     char line[LINE_SIZE];

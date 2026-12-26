@@ -32,7 +32,12 @@ static void exit_bad_message(void)
     exit(1);
 }
 
-/* Wait until the socket is ready. Lines that are typed in the meantime are ignored, except for 'q' that still quits. */
+/*
+  Wait until the socket is ready. Lines that are typed in the meantime are ignored, except for 'q' that still quits.
+
+  Flow: net_wait returns false whenever there is keyboard input. In that case read the line, so it won't be used later as
+  a shot by mistake (read_line handles 'q'), remind the player that we are still waiting, and wait again.
+*/
 static void wait_for_socket(int fd)
 {
     char line[LINE_SIZE];
@@ -68,7 +73,13 @@ static void send_fleet(int fd, game_board *board)
     send_message(fd, message);
 }
 
-/* Mark the enemy ships that were not hit on our copy of the enemy's board. */
+/*
+  Mark the enemy ships that were not hit on our copy of the enemy's board.
+
+  Flow: receive the message, and check that it starts with FLEET and has exactly one character for every cell. Then go over
+  the cells, that are ordered row by row, and copy only ships to cells that are vacant on our copy. Everything else is
+  ignored, so the message can't change previous shots or put unexpected characters on the board.
+*/
 static void receive_fleet(int fd, game_board *enemy_board)
 {
     char message[MESSAGE_SIZE];
@@ -86,7 +97,13 @@ static void receive_fleet(int fd, game_board *enemy_board)
     }
 }
 
-/* Shoot at the other player. Returns true if it was the winning shot. */
+/*
+  Shoot at the other player. Returns true if it was the winning shot.
+
+  Flow: ask the player for a point, send it, and wait for the answer. We don't know where the enemy ships are, so the other
+  side decides if it was a hit. LOST means that it was a hit and also the end of the game. Finally, mark the result on our
+  copy of the enemy's board.
+*/
 static bool shoot_over_network(int fd, game_board *enemy_board, unsigned *x, unsigned *y, char *result)
 {
     char message[MESSAGE_SIZE];
@@ -108,7 +125,12 @@ static bool shoot_over_network(int fd, game_board *enemy_board, unsigned *x, uns
     return won;
 }
 
-/* Wait for the other player's shot and answer it. Returns true if it was the losing shot. */
+/*
+  Wait for the other player's shot and answer it. Returns true if it was the losing shot.
+
+  Flow: receive the shot and try it on our own board. A point that is out of bounds or was already tried can't come from a
+  proper game, so stop there. Otherwise, answer with LOST if no ships are left, or with HIT or MISS.
+*/
 static bool get_shot_over_network(int fd, game_board *own_board, unsigned *x, unsigned *y, char *result)
 {
     char message[MESSAGE_SIZE];
@@ -127,6 +149,19 @@ static bool get_shot_over_network(int fd, game_board *own_board, unsigned *x, un
     return lost;
 }
 
+/*
+  Play a whole game over a connected socket. Both sides run this function, with opposite values of my_turn.
+
+  Flow:
+  1. Setup: place our ships, tell the other side that we are ready, and wait until they are ready too. Both players place
+     their ships at the same time.
+  2. Turns: either shoot or wait for a shot, redraw the boards with the result, and switch turns. Both sides switch after
+     every shot, so they always agree on whose turn it is.
+  3. When a shot ends the game, the winner sends their fleet and the loser receives it. The winner already hit all of the
+     loser's ships, so now both players see both fleets.
+
+  If the connection is lost at any point, the functions that send and receive messages exit the program.
+*/
 static void play_over_network(int fd, bool my_turn)
 {
     game_board own_board, enemy_board;
@@ -188,6 +223,10 @@ static void read_word(const char *prompt, const char *default_value, char word[L
     }
 }
 
+/*
+  Flow: ask for a port until the input is a number in the legal range. An empty line means the default port.
+  The port is kept as text, because that's what the functions of net.h expect.
+*/
 static void read_port(char port[LINE_SIZE])
 {
     while (true) {
@@ -202,6 +241,12 @@ static void read_port(char port[LINE_SIZE])
     }
 }
 
+/*
+  Flow:
+  1. Ask for a port until we manage to listen on it.
+  2. Wait for a connection. If whatever connected is not this game, net_accept fails and we keep waiting.
+  3. Stop listening, so nobody else can join, and play. The host has the first turn.
+*/
 void host_network_game(void)
 {
     char port[LINE_SIZE];
@@ -226,6 +271,10 @@ void host_network_game(void)
     play_over_network(fd, true);
 }
 
+/*
+  Flow: ask for the address and the port of the host and try to connect. If it fails, explain and ask for both again.
+  Once connected, play. The host has the first turn, so we start by waiting.
+*/
 void join_network_game(void)
 {
     char address[LINE_SIZE], port[LINE_SIZE];

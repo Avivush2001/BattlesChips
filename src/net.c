@@ -17,6 +17,12 @@
 /* How long to wait for the rest of a message, once the other side started sending it. */
 #define READ_TIMEOUT_SECONDS 5
 
+/*
+  Flow: describe the kind of address that is needed, and let getaddrinfo translate the name and the port to a list of
+  addresses. Without an address (NULL) the result is for listening, on all the IPv4 addresses of this computer.
+  With an address it's for connecting, and can be IPv4 or IPv6.
+  Returns NULL on failure. Otherwise, the caller should free the list with freeaddrinfo.
+*/
 static struct addrinfo *find_addresses(const char *address, const char *port)
 {
     struct addrinfo hints;
@@ -32,7 +38,13 @@ static struct addrinfo *find_addresses(const char *address, const char *port)
     return addresses;
 }
 
-/* Prepare a new connection and exchange greetings. Closes the socket and returns -1 on failure. */
+/*
+  Prepare a new connection and exchange greetings. Closes the socket and returns -1 on failure.
+
+  Flow: set a timeout for reading, so a silent connection can't block the game forever. Then send our greeting, read the
+  greeting of the other side and compare them. Both sides send first and read second, so neither waits for the other.
+  If any step fails, the other side is not this game (or not the same version of it).
+*/
 static int greet(int fd)
 {
     struct timeval timeout = {READ_TIMEOUT_SECONDS, 0};
@@ -51,6 +63,10 @@ static int greet(int fd)
     return fd;
 }
 
+/*
+  Flow: find the address to listen on, create a socket, bind it to the port, and start listening. If binding or listening
+  fails (usually because the port is in use), close the socket and return -1. The addresses are freed either way.
+*/
 int net_listen(const char *port)
 {
     struct addrinfo *addresses = find_addresses(NULL, port);
@@ -79,6 +95,11 @@ int net_accept(int listener)
     return (fd < 0) ? -1 : greet(fd);
 }
 
+/*
+  Flow: find all the addresses of the host, and try to connect to them one by one until one works. A socket that failed to
+  connect can't be used again, so close it and create a new one for the next address. Once connected, exchange greetings
+  to make sure that the other side is this game.
+*/
 int net_connect(const char *address, const char *port)
 {
     struct addrinfo *addresses = find_addresses(address, port);
@@ -103,6 +124,11 @@ void net_close(int fd)
     close(fd);
 }
 
+/*
+  Flow: select sleeps until there is something to read from the keyboard or from the socket. If both are ready, the socket
+  goes first. If select was interrupted by a signal, try again. On any other error return true, so the caller will try to
+  use the socket and find the problem there.
+*/
 bool net_wait(int fd)
 {
     while (true) {
@@ -120,6 +146,10 @@ bool net_wait(int fd)
     }
 }
 
+/*
+  Flow: send may send only a part of the data, so keep calling it with whatever is left until everything was sent.
+  If it was interrupted by a signal, try again. Returns false on any other error.
+*/
 static bool send_all(int fd, const char *data, size_t length)
 {
     while (length > 0) {
@@ -141,6 +171,11 @@ bool net_send_line(int fd, const char *line)
     return send_all(fd, line, strlen(line)) && send_all(fd, "\n", 1);
 }
 
+/*
+  Flow: read one character at a time and add it to the line, until a '\n' arrives. The '\n' is replaced with the end of the
+  string. Fail if the connection was closed, if nothing arrived before the timeout, or if the buffer is full before the
+  line ended.
+*/
 bool net_read_line(int fd, char *line, size_t size)
 {
     size_t length = 0;

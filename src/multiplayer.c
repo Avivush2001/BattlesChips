@@ -4,6 +4,16 @@
 #include "utils.h"
 #include <stdio.h>
 
+/*
+  Flow:
+  1. Setup: each player in turn waits for Enter, places their ships, checks the result and hides it.
+  2. Turns: hide the screen until the current player presses Enter. Show them the last shot of the other player and both
+     boards, let them shoot, and show the result until they press Enter. Then switch between current and other.
+  3. The game ends when a shot leaves the other player without ships. Both boards are then revealed.
+
+  The screen and its history are cleared whenever the players switch, so they never see each other's ships.
+  x, y and result live outside of the loop, because each turn starts by displaying the shot of the previous one.
+*/
 void play_two_players(void)
 {
     static const char *names[2] = {"Player 1", "Player 2"};

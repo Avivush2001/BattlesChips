@@ -21,6 +21,10 @@ static bool is_terminal(void)
     return isatty(STDOUT_FILENO) && term != NULL && strcmp(term, "dumb") != 0;
 }
 
+/*
+  Flow: check if colors are allowed (the output is a terminal and NO_COLOR is not set). If they are, print the color
+  code, the text, and a reset code so the color doesn't leak to the text that follows. Otherwise print only the text.
+*/
 static void print_colored(const char *color, const char *text)
 {
     const char *no_color = getenv("NO_COLOR");
@@ -32,7 +36,12 @@ static void print_colored(const char *color, const char *text)
     }
 }
 
-/* Every kind of cell has its own symbol, so the board is readable without colors too. */
+/*
+  Every kind of cell has its own symbol, so the board is readable without colors too.
+
+  Flow: match the value of the cell to a color and a symbol, and print them. Every symbol is padded to CELL_WIDTH.
+  Anything that is not a ship, a hit or a miss is displayed as water.
+*/
 static void print_cell(char cell)
 {
     switch (cell) {
@@ -51,6 +60,11 @@ static void print_cell(char cell)
     }
 }
 
+/*
+  Flow: split the free space around the title between its left and right sides, so it's centered above the cells.
+  Then print the left spaces (including the ones above the row labels), the title, and the right spaces. The right
+  spaces matter when another board is displayed next to this one.
+*/
 static void print_title(const char *title)
 {
     int width = BOARD_SIZE * CELL_WIDTH;
@@ -80,6 +94,10 @@ static void print_row(board_view view, int x)
     }
 }
 
+/*
+  Flow: print one example of every kind of cell followed by its meaning, all on one line. It uses print_cell, so the
+  legend always matches the board.
+*/
 static void print_legend(void)
 {
     printf("\n   ");
@@ -93,6 +111,12 @@ static void print_legend(void)
     printf(" miss\n\n");
 }
 
+/*
+  Flow: a terminal is printed line by line, so boards can't be printed one after the other if they are side by side.
+  Instead, for every line of the screen, print that line of each one of the boards, with a gap between them.
+  The first two lines are the title and the column labels, the rest are the rows of the board.
+  The legend is printed once, below all the boards.
+*/
 static void print_views(const board_view views[], int count)
 {
     /* The first two lines are the title and the column labels, the rest are the rows of the board. */

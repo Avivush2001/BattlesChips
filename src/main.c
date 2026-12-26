@@ -8,6 +8,11 @@
 #include <time.h>
 #include <unistd.h>
 
+/*
+  Flow: seed the random numbers, display the menu, and ask for a game until the input is valid. The chosen number is used
+  as an index to the modes array, which holds the function that plays each type of game. That function returns when the
+  game is over, and then the program ends.
+*/
 int main(void)
 {
     static void (*const modes[])(void) = {play_against_ai, play_two_players, host_network_game, join_network_game};

@@ -1,7 +1,12 @@
 #include "game_board.h"
 #include <stdlib.h>
 
-/* Returns true if there is a ship on the point or on any of the 8 points around it. */
+/*
+  Returns true if there is a ship on the point or on any of the 8 points around it.
+
+  Flow: go over the 3x3 square around the point, and stop at the first point that is not vacant. The loops start and
+  end inside the board, so points on the edges have a smaller square.
+*/
 static bool is_near_ship(game_board *board, unsigned x, unsigned y)
 {
     for (unsigned i = (x > 0) ? x - 1 : 0; i <= x + 1 && i < BOARD_SIZE; i++) {
@@ -14,7 +19,14 @@ static bool is_near_ship(game_board *board, unsigned x, unsigned y)
     return false;
 }
 
-/* Shared logic of all the setup_<ship> functions. Nothing is written to the board unless the whole ship fits. */
+/*
+  Shared logic of all the setup_<ship> functions. Nothing is written to the board unless the whole ship fits.
+
+  Flow: turn the direction into a step (dx, dy), so both directions share the same code. Then:
+  1. Check that the ship starts and ends inside the board.
+  2. Walk along the ship and check that no point is on another ship or touches one.
+  3. Only if everything is fine, walk again and place the ship.
+*/
 static char setup_ship(game_board *board, unsigned x, unsigned y, bool vertical, unsigned size)
 {
     unsigned dx = vertical ? 1 : 0;
@@ -87,8 +99,13 @@ char setup_destroyer(game_board *board, unsigned x, unsigned y, bool vertical)
     return setup_ship(board, x, y, vertical, DESTROYER_SIZE);
 }
 
-/* Given a point on the board, try to hit it. Returns 'hit' if it was hit, 'no_hit' if nothing was hit, and 'occupied' if the point is
-out of bounds / already tried to hit. */
+/*
+  Given a point on the board, try to hit it. Returns 'hit' if it was hit, 'no_hit' if nothing was hit, and 'occupied' if
+  the point is out of bounds / already tried to hit.
+
+  Flow: reject points that are out of bounds or already tried, without changing the board. Otherwise, a ship becomes a
+  hit and water becomes a miss. The new value of the point is also the result.
+*/
 char try_hit(game_board *board, unsigned x, unsigned y)
 {
     if (x >= BOARD_SIZE || y >= BOARD_SIZE) {
