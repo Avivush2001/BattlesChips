@@ -1,33 +1,5 @@
 #include "game_board.h"
-#include <stdio.h>
 #include <stdlib.h>
-
-static void print_board(game_board *board, bool hide_ships)
-{
-    for (int y = 0; y < BOARD_SIZE; y++) {
-        printf("\ty%d", y + 1);
-    }
-    printf("\n");
-
-    for (int x = 0; x < BOARD_SIZE; x++) {
-        printf("x%d", x + 1);
-        for (int y = 0; y < BOARD_SIZE; y++) {
-            char cell = board->board[x][y];
-            printf("\t%c", (hide_ships && cell == OCCUPIED) ? VACANT : cell);
-        }
-        printf("\n");
-    }
-}
-
-void display_board(game_board *board)
-{
-    print_board(board, false);
-}
-
-void display_hidden_board(game_board *board)
-{
-    print_board(board, true);
-}
 
 /* Returns true if there is a ship on the point or on any of the 8 points around it. */
 static bool is_near_ship(game_board *board, unsigned x, unsigned y)

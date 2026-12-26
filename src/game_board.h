@@ -22,11 +22,6 @@ typedef struct {
 
 #define init_game_board(board) memset((board), VACANT, sizeof(game_board))
 
-void display_board(game_board *board);
-
-/* Same as display_board, but ships that were not hit yet are shown as vacant. Used for the opponent's board. */
-void display_hidden_board(game_board *board);
-
 /* SETUP FUNCTIONS */
 
 

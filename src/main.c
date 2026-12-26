@@ -1,5 +1,7 @@
 #include "ai.h"
+#include "display.h"
 #include "game_board.h"
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -41,16 +43,10 @@ static void read_line(const char *prompt, char line[LINE_SIZE])
         }
         line[0] = '\0';
     }
-    if (sscanf(line, " %c %c", &command, &extra) == 1 && command == 'q') {
+    if (sscanf(line, " %c %c", &command, &extra) == 1 && tolower((unsigned char)command) == 'q') {
         printf("Bye!\n");
         exit(0);
     }
-}
-
-/* Clear the screen and the scrollback, so the other player can't see what was there. */
-static void clear_screen(void)
-{
-    printf("\033[2J\033[3J\033[H");
 }
 
 static void wait_for_enter(const char *prompt)
@@ -59,49 +55,57 @@ static void wait_for_enter(const char *prompt)
     read_line(prompt, line);
 }
 
-/* Convert a point as displayed (1 to BOARD_SIZE) to board indexes. Returns false if it's out of bounds. */
-static bool to_indexes(int in_x, int in_y, unsigned *x, unsigned *y)
+/*
+  Convert a point as displayed (a row letter and a column number, like B5) to board indexes.
+  Returns false if it's out of bounds.
+*/
+static bool to_indexes(char row, int column, unsigned *x, unsigned *y)
 {
-    if (in_x < 1 || in_x > BOARD_SIZE || in_y < 1 || in_y > BOARD_SIZE) {
+    int row_index = toupper((unsigned char)row) - 'A';
+
+    if (row_index < 0 || row_index >= BOARD_SIZE || column < 1 || column > BOARD_SIZE) {
         return false;
     }
-    *x = in_x - 1;
-    *y = in_y - 1;
+    *x = row_index;
+    *y = column - 1;
     return true;
 }
 
-static void setup_player_game_board(game_board *board)
+static void setup_player_game_board(game_board *board, const char *title)
 {
     char line[LINE_SIZE];
-
-    printf("Place your ships by typing: x y direction\n"
-           "Direction is v (vertical, x grows) or h (horizontal, y grows). For example: 3 5 v\n"
-           "Type r to place all of your ships randomly, or q to quit at any time.\n");
+    char message[LINE_SIZE * 2] = "";
 
     for (size_t i = 0; i < FLEET_SIZE;) {
         char prompt[LINE_SIZE];
-        char direction, extra;
-        int in_x, in_y;
+        char row, direction, extra;
+        int column;
         unsigned x, y;
 
-        printf("\n");
-        display_board(board);
-        snprintf(prompt, sizeof(prompt), "\nPlace your %s (size %d): ", fleet[i].name, fleet[i].size);
+        clear_screen();
+        display_board((board_view){board, title, false});
+        printf("Type a point and a direction, h (to the right) or v (down). For example: B5 v\n"
+               "Type r to place all of your ships randomly, or q to quit at any time.\n"
+               "\n%s\n", message);
+        message[0] = '\0';
+        snprintf(prompt, sizeof(prompt), "Place your %s (size %d): ", fleet[i].name, fleet[i].size);
         read_line(prompt, line);
 
-        if (sscanf(line, " %c %c", &direction, &extra) == 1 && direction == 'r') {
+        if (sscanf(line, " %c %c", &direction, &extra) == 1 && tolower((unsigned char)direction) == 'r') {
             init_game_board(board);
             setup_ai_game_board(board);
             return;
         }
-        if (sscanf(line, "%d %d %c %c", &in_x, &in_y, &direction, &extra) != 3
-            || (direction != 'v' && direction != 'h')
-            || !to_indexes(in_x, in_y, &x, &y)) {
-            printf("Invalid input, expected something like: 3 5 v\n");
+        if (sscanf(line, " %c%2d %c %c", &row, &column, &direction, &extra) != 3
+            || !strchr("vVhH", direction)
+            || !to_indexes(row, column, &x, &y)) {
+            snprintf(message, sizeof(message), "Invalid input, expected something like: B5 v");
             continue;
         }
-        if (fleet[i].setup(board, x, y, direction == 'v') != VACANT) {
-            printf("The %s doesn't fit there. Ships must stay on the board and can't touch each other.\n", fleet[i].name);
+        if (fleet[i].setup(board, x, y, tolower((unsigned char)direction) == 'v') != VACANT) {
+            snprintf(message, sizeof(message),
+                     "The %s doesn't fit there. Ships must stay on the board and can't touch each other.",
+                     fleet[i].name);
             continue;
         }
         i++;
@@ -117,12 +121,13 @@ static char player_take_turn(game_board *enemy_board, unsigned *x, unsigned *y)
     char line[LINE_SIZE];
 
     while (true) {
-        char extra;
-        int in_x, in_y;
+        char row, extra;
+        int column;
 
-        read_line("\nYour shot (x y): ", line);
-        if (sscanf(line, "%d %d %c", &in_x, &in_y, &extra) != 2 || !to_indexes(in_x, in_y, x, y)) {
-            printf("Invalid input, expected two numbers from 1 to %d, like: 3 5\n", BOARD_SIZE);
+        read_line("\nYour shot: ", line);
+        if (sscanf(line, " %c%2d %c", &row, &column, &extra) != 2 || !to_indexes(row, column, x, y)) {
+            printf("Invalid input, expected a letter from A to %c and a number from 1 to %d, like: B5\n",
+                   'A' + BOARD_SIZE - 1, BOARD_SIZE);
             continue;
         }
 
@@ -136,15 +141,15 @@ static char player_take_turn(game_board *enemy_board, unsigned *x, unsigned *y)
 
 static void print_shot(const char *name, unsigned x, unsigned y, char result)
 {
-    printf("%s shot at x%u y%u: %s\n", name, x + 1, y + 1, result == HIT ? "HIT!" : "miss.");
+    printf("%s shot at %c%u: %s\n", name, 'A' + (int)x, y + 1, result == HIT ? "HIT!" : "miss.");
 }
 
-static void display_game(game_board *own_board, game_board *enemy_board)
+/* Redraw the screen from the point of view of one player. The enemy ships are revealed when the game is over. */
+static void display_game(game_board *own_board, game_board *enemy_board, bool game_over)
 {
-    printf("\nEnemy board:\n");
-    display_hidden_board(enemy_board);
-    printf("\nYour board:\n");
-    display_board(own_board);
+    clear_screen();
+    display_boards((board_view){enemy_board, "ENEMY WATERS", !game_over},
+                   (board_view){own_board, "YOUR FLEET", false});
 }
 
 static void play_against_ai(void)
@@ -153,31 +158,29 @@ static void play_against_ai(void)
 
     init_game_board(&player_board);
     init_game_board(&ai_board);
-    setup_player_game_board(&player_board);
+    setup_player_game_board(&player_board, "YOUR FLEET");
     setup_ai_game_board(&ai_board);
+    display_game(&player_board, &ai_board, false);
 
     while (true) {
-        unsigned x, y;
-        char result;
+        unsigned x, y, ai_x, ai_y;
+        char result, ai_result;
 
-        display_game(&player_board, &ai_board);
         result = player_take_turn(&ai_board, &x, &y);
-        printf("\n");
-        print_shot("You", x, y, result);
         if (!has_ships_left(&ai_board)) {
-            display_game(&player_board, &ai_board);
+            display_game(&player_board, &ai_board, true);
+            print_shot("You", x, y, result);
             printf("\nYou sank the whole enemy fleet. You win!\n");
             return;
         }
 
-        result = ai_take_turn(&player_board, &x, &y);
-        print_shot("Enemy", x, y, result);
-        if (!has_ships_left(&player_board)) {
-            /* The game is over, so reveal where the enemy ships were. */
-            printf("\nEnemy board:\n");
-            display_board(&ai_board);
-            printf("\nYour board:\n");
-            display_board(&player_board);
+        ai_result = ai_take_turn(&player_board, &ai_x, &ai_y);
+        bool game_over = !has_ships_left(&player_board);
+
+        display_game(&player_board, &ai_board, game_over);
+        print_shot("You", x, y, result);
+        print_shot("Enemy", ai_x, ai_y, ai_result);
+        if (game_over) {
             printf("\nYour whole fleet was sunk. You lose!\n");
             return;
         }
@@ -194,39 +197,38 @@ static void play_two_players(void)
     char result = VACANT; /* VACANT means that there was no shot yet */
 
     for (int i = 0; i < 2; i++) {
-        clear_screen();
+        clear_screen_and_history();
         snprintf(prompt, sizeof(prompt), "%s places ships now. Press Enter when ready: ", names[i]);
         wait_for_enter(prompt);
         init_game_board(&boards[i]);
-        setup_player_game_board(&boards[i]);
-        printf("\n");
-        display_board(&boards[i]);
-        wait_for_enter("\nYour fleet is ready. Press Enter to hide it: ");
+        setup_player_game_board(&boards[i], names[i]);
+        clear_screen();
+        display_board((board_view){&boards[i], names[i], false});
+        wait_for_enter("Your fleet is ready. Press Enter to hide it: ");
     }
 
     for (int current = 0;; current = 1 - current) {
         int other = 1 - current;
 
-        clear_screen();
+        clear_screen_and_history();
         snprintf(prompt, sizeof(prompt), "%s's turn. Press Enter when ready: ", names[current]);
         wait_for_enter(prompt);
 
+        display_game(&boards[current], &boards[other], false);
         if (result != VACANT) {
             print_shot(names[other], x, y, result);
         }
-        display_game(&boards[current], &boards[other]);
         result = player_take_turn(&boards[other], &x, &y);
-        printf("\n");
-        print_shot("You", x, y, result);
 
         if (!has_ships_left(&boards[other])) {
-            for (int i = 0; i < 2; i++) {
-                printf("\n%s's board:\n", names[i]);
-                display_board(&boards[i]);
-            }
+            clear_screen();
+            display_boards((board_view){&boards[0], names[0], false}, (board_view){&boards[1], names[1], false});
+            print_shot(names[current], x, y, result);
             printf("\n%s wins!\n", names[current]);
             return;
         }
+        display_game(&boards[current], &boards[other], false);
+        print_shot("You", x, y, result);
         wait_for_enter("\nPress Enter to end your turn: ");
     }
 }
@@ -237,8 +239,8 @@ int main(void)
 
     srand((unsigned)time(NULL));
 
-    printf("=== BATTLESHIPS ===\n"
-           "%c - water, %c - ship, %c - hit, %c - miss\n\n", VACANT, OCCUPIED, HIT, NO_HIT);
+    clear_screen();
+    printf("=== BATTLESHIPS ===\n\n");
 
     while (true) {
         int mode;
@@ -246,7 +248,6 @@ int main(void)
 
         read_line("Number of players (1 - against the computer, 2 - on the same terminal): ", line);
         if (sscanf(line, "%d %c", &mode, &extra) == 1 && (mode == 1 || mode == 2)) {
-            printf("\n");
             if (mode == 1) {
                 play_against_ai();
             } else {
